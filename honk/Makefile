@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=honk
 PKG_VERSION:=2026.11.29~2906442
-PKG_RELEASE:=29
+PKG_RELEASE:=30
 
 HONK_SRC_URL:=https://github.com/daeuniverse/honk.git
 HONK_SRC_VERSION:=2906442929ee5e7ad9d9645f38f6e15386fa0d1c
@@ -33,8 +33,8 @@ define Package/honk
 endef
 
 define Package/honk/description
-  honk is an eBPF-based transparent proxy core with native API and dae-compatible syntax.
-  This package installs the honk-core binary for use with luci-app-daeuniverse.
+  honk is an eBPF transparent proxy core with a native API and dae-compatible syntax.
+  The package installs /usr/bin/honk-core for luci-app-daeuniverse.
 endef
 
 define Package/honk/config
