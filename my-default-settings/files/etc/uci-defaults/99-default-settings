@@ -46,6 +46,8 @@ c=1024; nf=16384
 
 # 4. 首次开机参数统一批量预设
 if [ "$version" -lt 1 ]; then
+	uci -q set system.@system[0].ttylogin='0' || exit 1
+	(printf '%s\n' root; sleep 1; printf '%s\n' root) | /bin/busybox passwd root >/dev/null || exit 1
 	uci -q batch <<-EOF
 		set luci.main.lang='auto'
 		set uhttpd.main.rfc1918_filter='0'
@@ -59,7 +61,7 @@ if [ "$version" -lt 1 ]; then
 		set nft-qos.default.limit_enable='0'
 		set system.@system[0].zonename='Asia/Shanghai'
 		set system.@system[0].timezone='CST-8'
-		set system.@system[0].ttylogin='1'
+		set system.@system[0].ttylogin='0'
 		set system.@system[0].zram_size_mb='$((mem / 1024 / 3))'
 		del system.ntp.server
 		add_list system.ntp.server='ntp.aliyun.com'
@@ -81,7 +83,7 @@ if [ "$version" -lt 1 ]; then
 		set dhcp._ta.comments='time.android'
 	EOF
 
-	(echo root; echo root) | passwd root >/dev/null 2>&1
+
 	uci -q set luci.main.lang='auto'
 	uci -q set luci.main.mediaurlbase='/luci-static/argon'
 	grep -q 'log-facility' /etc/dnsmasq.conf 2>/dev/null || echo "log-facility=/dev/null" >> /etc/dnsmasq.conf
