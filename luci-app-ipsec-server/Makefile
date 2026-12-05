@@ -6,13 +6,25 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-ipsec-server
-PKG_VERSION:=20260815
-PKG_RELEASE:=25
+PKG_VERSION:=20261205
+PKG_RELEASE:=26
 
 PKG_MAINTAINER:=Lienol <lawlienol@gmail.com>
 
 LUCI_TITLE:=LuCI support for IPSec VPN Server
-LUCI_DEPENDS:=+kmod-tun +luci-lib-jsonc +strongswan +strongswan-minimal +strongswan-mod-kernel-libipsec +strongswan-mod-openssl +strongswan-mod-xauth-generic +strongswan-mod-eap-mschapv2 +strongswan-mod-eap-identity +strongswan-mod-pem +strongswan-mod-pkcs1 +strongswan-mod-pkcs8 +strongswan-mod-dhcp +strongswan-mod-farp
+# Older feeds pull strongswan-ipsec and stroke in through strongswan-minimal.
+LUCI_DEPENDS:=+flock +luci-compat +luci-lib-jsonc \
+	+iptables-zz-legacy +iptables-mod-ipsec +kmod-crypto-sha256 +kmod-crypto-gcm \
+	+strongswan-charon +strongswan-swanctl \
+	+strongswan-mod-kernel-netlink \
+	+strongswan-mod-socket-default \
+	+strongswan-mod-aes +strongswan-mod-gmp +strongswan-mod-hmac \
+	+strongswan-mod-mgf1 +strongswan-mod-openssl +strongswan-mod-random \
+	+strongswan-mod-sha1 +strongswan-mod-xcbc \
+	+strongswan-mod-pem +strongswan-mod-pkcs1 +strongswan-mod-pkcs8 \
+	+strongswan-mod-pubkey +strongswan-mod-x509 \
+	+strongswan-mod-xauth-generic +strongswan-mod-eap-mschapv2 \
+	+strongswan-mod-eap-identity +strongswan-mod-dhcp +strongswan-mod-farp
 LUCI_PKGARCH:=all
 
 define Package/$(PKG_NAME)/conffiles

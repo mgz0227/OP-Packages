@@ -16,7 +16,7 @@ end
 
 function act_status()
 	local e = {}
-	e["ipsec_status"] = luci.sys.call("pidof charon >/dev/null 2>&1") == 0
+	e["ipsec_status"] = luci.sys.call("swanctl --list-conns --ike luci-ipsec-ikev2-psk 2>/dev/null | grep -q '^luci-ipsec-ikev2-psk:'") == 0
 	luci.http.prepare_content("application/json")
 	luci.http.write_json(e)
 end

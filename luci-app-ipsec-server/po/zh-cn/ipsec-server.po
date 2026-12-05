@@ -37,8 +37,8 @@ msgstr "VPN 客户端地址池（CIDR 格式），例如：10.0.10.0/24"
 msgid "VPN server address and subnet in CIDR notation, such as: 10.0.0.1/24"
 msgstr "VPN 服务端地址和子网（CIDR 格式），例如：10.0.0.1/24"
 
-msgid "Domain name used for IKEv2 certificate and Remote ID, such as: ns.miaogongzi.cc"
-msgstr "用于 IKEv2 证书和远程 ID 的域名，例如：ns.miaogongzi.cc"
+msgid "Domain name used for IKEv2 certificate and Remote ID, such as: example.example.com"
+msgstr "用于 IKEv2 证书和远程 ID 的域名，例如：example.example.com"
 
 msgid "Server private key file name under /etc/ipsec.d/private/, such as: server_key.pem"
 msgstr "位于 /etc/ipsec.d/private/ 的服务器私钥文件名，例如：server_key.pem"

@@ -1,0 +1,11 @@
+--- a/net/strongswan/files/swanctl.init
++++ b/net/strongswan/files/swanctl.init
+@@ -1515,7 +1515,7 @@ start_service() {
+ 		return
+ 	fi
+ 
+-	procd_open_instance
++	procd_open_instance instance1
+ 
+ 	procd_set_param command $PROG
+ 

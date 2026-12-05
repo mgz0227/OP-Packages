@@ -1,0 +1,3 @@
+#!/bin/sh
+. /usr/share/luci-app-ipsec-server/firewall.sh
+ipsec_fw3_locked ipsec_fw3_apply

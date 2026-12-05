@@ -7,16 +7,12 @@
 }
 EEOF
 }
+mkdir -p /etc/ipsec.d/certs || exit 1
+(umask 077; mkdir -p /etc/ipsec.d/private) || exit 1
 rm -f /usr/share/ucitrack/luci-app-luci-app-ipsec-server.json
 
-uci -q batch <<-EOF >/dev/null
-	delete firewall.luci_app_ipsec_server
-	set firewall.luci_app_ipsec_server=include
-	set firewall.luci_app_ipsec_server.type=script
-	set firewall.luci_app_ipsec_server.path=/var/etc/ipsecvpn.include
-	set firewall.luci_app_ipsec_server.reload=1
-	commit firewall
-EOF
+. /usr/share/luci-app-ipsec-server/firewall.sh
+ipsec_firewall_include "$(ipsec_firewall_backend)" || exit 1
 
 uci -q batch <<-EOF >/dev/null
 	delete ucitrack.@luci-app-ipsec-server[-1]
@@ -25,9 +21,5 @@ uci -q batch <<-EOF >/dev/null
 	commit ucitrack
 EOF
 
-/etc/init.d/ipsec disable 2>/dev/null
-/etc/init.d/ipsec stop 2>/dev/null
-/etc/init.d/xl2tpd disable 2>/dev/null
-/etc/init.d/xl2tpd stop 2>/dev/null
 rm -rf /tmp/luci-*cache
 exit 0

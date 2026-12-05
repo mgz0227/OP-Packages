@@ -30,12 +30,12 @@ serverip.rmempty = false
 serverip.placeholder = "10.0.0.1/24"
 
 domain = s:option(Value, "domain", translate("VPN Domain"))
-domain.description = translate("Domain name used for IKEv2 certificate and Remote ID, such as: ns.miaogongzi.cc")
+domain.description = translate("Domain name used for IKEv2 certificate and Remote ID, such as: example.example.com")
 domain.datatype = "host"
 domain.optional = false
 domain.rmempty = false
-domain.placeholder = "ns.miaogongzi.cc"
-domain.default = "ns.miaogongzi.cc"
+domain.placeholder = "example.example.com"
+domain.default = "example.example.com"
 
 certs_name = s:option(Value, "certs_name", translate("Certificate File Name"))
 certs_name.description = translate("Server certificate file name under /etc/ipsec.d/certs/, such as: server.pem")
