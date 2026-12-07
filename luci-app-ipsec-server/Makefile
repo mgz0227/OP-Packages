@@ -6,15 +6,15 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-ipsec-server
-PKG_VERSION:=20261205
-PKG_RELEASE:=26
+PKG_VERSION:=20261206
+PKG_RELEASE:=27
 
 PKG_MAINTAINER:=Lienol <lawlienol@gmail.com>
 
 LUCI_TITLE:=LuCI support for IPSec VPN Server
 # Older feeds pull strongswan-ipsec and stroke in through strongswan-minimal.
 LUCI_DEPENDS:=+flock +luci-compat +luci-lib-jsonc \
-	+iptables-zz-legacy +iptables-mod-ipsec +kmod-crypto-sha256 +kmod-crypto-gcm \
+	+iptables-zz-legacy +iptables-mod-ipsec +kmod-dummy +kmod-crypto-sha256 +kmod-crypto-gcm \
 	+strongswan-charon +strongswan-swanctl \
 	+strongswan-mod-kernel-netlink \
 	+strongswan-mod-socket-default \

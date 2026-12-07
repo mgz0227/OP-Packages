@@ -1,0 +1,17 @@
+#!/bin/sh /etc/rc.common
+
+# rc.common uses this path to name, lock and register the shared service.
+initscript="${IPKG_INSTROOT}/etc/init.d/swanctl"
+. "$initscript"
+
+extra_command start_named 'Start swanctl with an explicit procd instance argument'
+
+start_named() {
+	# rc.common defines the procd wrappers after sourcing the init script.
+	# An empty argument preserves automatic instance numbering on every shell.
+	procd_open_instance() {
+		[ "$#" -gt 0 ] || set -- ''
+		_procd_call _procd_open_instance "$@"
+	}
+	start "$@"
+}

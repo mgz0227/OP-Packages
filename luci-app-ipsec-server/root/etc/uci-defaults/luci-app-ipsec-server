@@ -11,6 +11,11 @@ mkdir -p /etc/ipsec.d/certs || exit 1
 (umask 077; mkdir -p /etc/ipsec.d/private) || exit 1
 rm -f /usr/share/ucitrack/luci-app-luci-app-ipsec-server.json
 
+. /usr/share/luci-app-ipsec-server/gateway.sh
+serverip=$(uci -q get 'luci-app-ipsec-server.@service[0].serverip')
+# A conflicting interface is reported and kept. Retry genuine write failures.
+ipsec_gateway_config "${serverip%/*}" || [ "$?" = 2 ] || exit 1
+
 . /usr/share/luci-app-ipsec-server/firewall.sh
 ipsec_firewall_include "$(ipsec_firewall_backend)" || exit 1
 

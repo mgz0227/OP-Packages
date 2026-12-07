@@ -4,6 +4,7 @@ START=99
 
 CONFIG="luci-app-ipsec-server"
 SWANCTL_CONFIG_FILE=/var/etc/luci-app-ipsec-server/swanctl.conf
+GATEWAY_STATE=/var/run/luci-app-ipsec-server.gateway
 CHAP_SECRETS=/etc/ppp/chap-secrets
 L2TP_PATH=/var/etc/luci-app-ipsec-server/xl2tpd
 L2TP_PID_FILE=${L2TP_PATH}/xl2tpd.pid
@@ -101,20 +102,6 @@ stop_l2tp() {
 	rm -rf "$L2TP_PATH"
 }
 
-ensure_charon() {
-	swanctl --stats >/dev/null 2>&1 && return 0
-	/etc/init.d/swanctl start || return 1
-	local tries=10
-	while ! swanctl --stats >/dev/null 2>&1; do
-		[ "$tries" -gt 0 ] || {
-			echo "Cannot connect to the strongSwan VICI socket" >&2
-			return 1
-		}
-		sleep 1
-		tries=$((tries - 1))
-	done
-}
-
 with_service_lock() (
 	flock -x 9 || return 1
 	"$@"
@@ -126,6 +113,7 @@ start() {
 }
 
 start_server() {
+	local gateway_is_tun=0
 	local vt_serverip=$(uci -q get "${CONFIG}.@service[0].serverip")
 	local vt_clientip=$(uci -q get "${CONFIG}.@service[0].clientip")
 	local vt_gateway="${vt_serverip%/*}"
@@ -137,6 +125,7 @@ start_server() {
 	local l2tp_localip=$(uci -q get "${CONFIG}.@service[0].l2tp_localip")
 
 	. /usr/share/luci-app-ipsec-server/swanctl.sh
+	. /usr/share/luci-app-ipsec-server/charon.sh
 	ensure_charon || return 1
 	if [ -f "${SWANCTL_CONFIG_FILE}.stopping" ]; then
 		stop_server || return 1
@@ -144,7 +133,7 @@ start_server() {
 	stop_l2tp || return 1
 	if [ "$l2tp_enabled" = 1 ]; then
 		command -v xl2tpd >/dev/null || { echo "L2TP requires xl2tpd" >&2; return 1; }
-		if [ -d /sys/class/net/ipsec0 ] && swanctl --stats | grep -qw kernel-libipsec; then
+		if charon_owns_ipsec_tun; then
 			echo "L2TP transport mode requires the kernel-netlink IPsec backend. Disable kernel-libipsec and restart swanctl." >&2
 			return 1
 		fi
@@ -169,7 +158,7 @@ start_server() {
 		return 1
 	}
 	. /usr/share/luci-app-ipsec-server/firewall.sh
-	ipsec_firewall_start "$vt_serverip" "$vt_clientip" "$l2tp_enabled" "$l2tp_localip" || {
+	ipsec_firewall_start "$vt_serverip" "$vt_clientip" "$l2tp_enabled" "$l2tp_localip" "$gateway_is_tun" || {
 		stop_server
 		return 1
 	}
@@ -198,7 +187,7 @@ stop_server() {
 		[ "$rc" -ne 0 ] || rm -f "${SWANCTL_CONFIG_FILE}.stopping"
 	fi
 
-	ifdown ipsec_server >/dev/null 2>&1
+	stop_gateway || rc=1
 	stop_l2tp || rc=1
 	. /usr/share/luci-app-ipsec-server/firewall.sh
 	ipsec_firewall_stop || rc=1
@@ -206,26 +195,74 @@ stop_server() {
 	return "$rc"
 }
 
+charon_owns_ipsec_tun() {
+	[ -f /sys/class/net/ipsec0/tun_flags ] || return 1
+	local pid
+	for pid in $(pidof charon); do
+		if grep -q '^iff:[[:space:]]*ipsec0$' /proc/"$pid"/fdinfo/* 2>/dev/null; then
+			swanctl --stats | grep -qw kernel-libipsec
+			return $?
+		fi
+	done
+	return 1
+}
+
+owned_gateway_device() {
+	[ -r /sys/class/net/ipsec0/ifalias ] && [ "$(cat /sys/class/net/ipsec0/ifalias)" = "$CONFIG" ]
+}
+
+gateway_has_address() {
+	ip -4 -o addr show dev ipsec0 | grep -Fq " inet $vt_gateway/32 "
+}
+
+stop_gateway() {
+	if [ -f "$GATEWAY_STATE" ]; then
+		local index
+		read -r index < "$GATEWAY_STATE"
+		if [ -r /sys/class/net/ipsec0/ifindex ] && [ "$index" = "$(cat /sys/class/net/ipsec0/ifindex)" ]; then
+			if [ "$(ubus -S call network.interface.ipsec_server status 2>/dev/null | jsonfilter -e '@.l3_device')" = ipsec0 ]; then
+				ifdown ipsec_server || return 1
+			fi
+			# The shared charon TUN can carry other connections after our address is removed.
+			if charon_owns_ipsec_tun; then
+				ip link set dev ipsec0 up || return 1
+			fi
+		fi
+	fi
+	if owned_gateway_device; then
+		ip link delete dev ipsec0 || return 1
+	fi
+	rm -f "$GATEWAY_STATE"
+}
+
 configure_gateway() {
-	# XFRM has no tunnel device. A /32 on loopback makes the VPN gateway
-	# reachable without routing the client pool itself to loopback.
-	case "$vt_gateway" in ''|*[!0-9.]*) return 1 ;; esac
-	if uci -q get network.ipsec_server.device >/dev/null; then
-		uci -q delete network.ipsec_server.device || return 1
+	# In policy mode, XFRM handles client traffic independently of ipsec0.
+	# Assign only the gateway /32 so client traffic is never routed to this dummy.
+	. /usr/share/luci-app-ipsec-server/gateway.sh
+	ipsec_gateway_config "$vt_gateway" || return 1
+	if [ ! -e /sys/class/net/ipsec0 ]; then
+		ip link add name ipsec0 type dummy || return 1
+		echo "$CONFIG" > /sys/class/net/ipsec0/ifalias || { ip link delete dev ipsec0; return 1; }
+	elif charon_owns_ipsec_tun; then
+		gateway_is_tun=1
+	elif ! owned_gateway_device; then
+		echo 'ipsec0 is in use by another device' >&2
+		return 1
 	fi
-	uci -q batch <<-EOF >/dev/null || return 1
-		set network.ipsec_server=interface
-		set network.ipsec_server.device='@loopback'
-		set network.ipsec_server.proto='static'
-		set network.ipsec_server.auto='0'
-		set network.ipsec_server.ipaddr='${vt_gateway}'
-		set network.ipsec_server.netmask='255.255.255.255'
-		commit network
-	EOF
-	# Older versions bound this zone to ipsec0. Binding it to the alias
-	# would instead match the shared loopback device.
-	if [ "$(uci -q get firewall.ipsecserver.network)" = ipsec_server ]; then
-		uci -q delete firewall.ipsecserver && uci commit firewall || return 1
+	cat /sys/class/net/ipsec0/ifindex > "$GATEWAY_STATE" || return 1
+	# A userspace TUN only carries authenticated traffic. A dummy does not.
+	if [ "$gateway_is_tun" = 0 ] && [ "$(uci -q get firewall.ipsecserver.network)" = ipsec_server ]; then
+		uci -q delete firewall.ipsecserver.network && uci commit firewall || return 1
 	fi
-	ifup ipsec_server
+	if [ "$IPSEC_GATEWAY_CHANGED" = 0 ] && gateway_has_address &&
+	   [ "$(ubus call network.interface.ipsec_server status | jsonfilter -e '@.up')" = true ]; then
+		return 0
+	fi
+	ifup ipsec_server || return 1
+	local tries=5
+	while ! gateway_has_address; do
+		[ "$tries" -gt 0 ] || { echo "ipsec_server did not assign $vt_gateway/32 to ipsec0" >&2; return 1; }
+		sleep 1
+		tries=$((tries - 1))
+	done
 }

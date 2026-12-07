@@ -87,11 +87,13 @@ ipsec_fw3_rules() {
 	fi
 	for pool in $server_pool $client_pool; do
 		echo "-A LIPSEC_INPUT -s $pool -m policy --dir in --pol ipsec -j ACCEPT"
-		echo "-A LIPSEC_INPUT -s $pool -i ipsec0 -j ACCEPT"
 		echo "-A LIPSEC_FORWARD -s $pool -m policy --dir in --pol ipsec -j ACCEPT"
 		echo "-A LIPSEC_FORWARD -d $pool -m policy --dir out --pol ipsec -j ACCEPT"
-		echo "-A LIPSEC_FORWARD -s $pool -i ipsec0 -j ACCEPT"
-		echo "-A LIPSEC_FORWARD -d $pool -o ipsec0 -j ACCEPT"
+		if [ "$5" = 1 ]; then
+			echo "-A LIPSEC_INPUT -s $pool -i ipsec0 -j ACCEPT"
+			echo "-A LIPSEC_FORWARD -s $pool -i ipsec0 -j ACCEPT"
+			echo "-A LIPSEC_FORWARD -d $pool -o ipsec0 -j ACCEPT"
+		fi
 	done
 	cat <<-EOF
 		COMMIT
@@ -163,22 +165,27 @@ ipsec_fw3_locked() (
 ) 8>/var/lock/luci-app-ipsec-server-fw3.lock
 
 ipsec_fw4_rules() {
-	local server_pool client_pool l2tp_pool pool
+	local server_pool client_pool l2tp_pool pool tun_index
 	server_pool=$(ipsec_firewall_network "$1") || return 1
 	client_pool=$(ipsec_firewall_network "$2") || return 1
+	if [ "$5" = 1 ]; then
+		read -r tun_index < /sys/class/net/ipsec0/ifindex || return 1
+	fi
 
 	echo 'insert rule inet fw4 input meta nfproto ipv4 udp dport { 500, 4500 } accept'
 	echo 'insert rule inet fw4 input ip protocol esp accept'
 
 	[ "$server_pool" != "$client_pool" ] || client_pool=''
 	for pool in $server_pool $client_pool; do
-		# Both the kernel XFRM backend and the userspace ipsec0 TUN are supported.
 		echo "insert rule inet fw4 input meta ipsec exists ip saddr $pool accept"
-		echo "insert rule inet fw4 input iifname \"ipsec0\" ip saddr $pool accept"
 		echo "insert rule inet fw4 forward meta ipsec exists ip saddr $pool accept"
 		echo "insert rule inet fw4 forward rt ipsec exists ip daddr $pool accept"
-		echo "insert rule inet fw4 forward iifname \"ipsec0\" ip saddr $pool accept"
-		echo "insert rule inet fw4 forward oifname \"ipsec0\" ip daddr $pool accept"
+		if [ "$5" = 1 ]; then
+			# Match the verified TUN instance, even if its name is later reused.
+			echo "insert rule inet fw4 input meta iif $tun_index ip saddr $pool accept"
+			echo "insert rule inet fw4 forward meta iif $tun_index ip saddr $pool accept"
+			echo "insert rule inet fw4 forward meta oif $tun_index ip daddr $pool accept"
+		fi
 		echo "insert rule inet fw4 srcnat ip saddr $pool oifname != \"ipsec0\" rt ipsec missing masquerade"
 		echo "insert rule inet fw4 srcnat rt ipsec exists ip daddr $pool accept"
 	done
