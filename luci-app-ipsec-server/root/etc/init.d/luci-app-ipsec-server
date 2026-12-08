@@ -250,10 +250,6 @@ configure_gateway() {
 		return 1
 	fi
 	cat /sys/class/net/ipsec0/ifindex > "$GATEWAY_STATE" || return 1
-	# A userspace TUN only carries authenticated traffic. A dummy does not.
-	if [ "$gateway_is_tun" = 0 ] && [ "$(uci -q get firewall.ipsecserver.network)" = ipsec_server ]; then
-		uci -q delete firewall.ipsecserver.network && uci commit firewall || return 1
-	fi
 	if [ "$IPSEC_GATEWAY_CHANGED" = 0 ] && gateway_has_address &&
 	   [ "$(ubus call network.interface.ipsec_server status | jsonfilter -e '@.up')" = true ]; then
 		return 0
