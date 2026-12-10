@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=honk
 PKG_VERSION:=2026.12.08~75ce112
-PKG_RELEASE:=37
+PKG_RELEASE:=38
 
 HONK_SRC_URL:=https://github.com/daeuniverse/honk.git
 HONK_SRC_VERSION:=75ce11267ea3fb36bc39439faf73e09da01d33c2
