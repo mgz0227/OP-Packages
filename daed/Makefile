@@ -5,10 +5,10 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=daed
-PKG_VERSION:=2026.12.05
-PKG_RELEASE:=43
+PKG_VERSION:=2026.12.10
+PKG_RELEASE:=44
 
-PKG_SOURCE:=daed-src-2026.12.05-71f534ac4ba5.tar.gz
+PKG_SOURCE:=daed-src-2026.12.10-c4110f68da8f.tar.gz
 PKG_SOURCE_URL:=https://github.com/kenzok8/openwrt-daede/releases/download/daed-src
 PKG_SOURCE_SUBDIR:=$(PKG_NAME)-$(PKG_VERSION)
 PKG_HASH:=skip

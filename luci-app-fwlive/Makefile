@@ -11,8 +11,8 @@ LUCI_DESCRIPTION:=Live firewall log table (firewall4/nft; iptables-tagged lines 
 LUCI_DEPENDS:=+luci-base +logd +jsonfilter +ucode +ucode-mod-fs +ucode-mod-ubus +ucode-mod-uci
 LUCI_PKGARCH:=all
 
-PKG_VERSION:=0.1.61
-PKG_RELEASE:=18
+PKG_VERSION:=0.1.63
+PKG_RELEASE:=19
 
 # Reproducible build: honor SOURCE_DATE_EPOCH from the build environment (set by docker-sdk.sh / CI).
 ifdef SOURCE_DATE_EPOCH
@@ -57,11 +57,19 @@ esac
 # Best-effort restore still exits 0 so a transient lock/pending-staging failure
 # cannot strand the package half-removed. The baseline is kept on failure for
 # admin recovery; helpers are still present while this prerm runs.
-restore_wan_log_baseline >/dev/null || logger -t fwlive "WAN log baseline restore failed during uninstall"
+# Feed WAN restore route
+if [ -r /usr/libexec/fwlive-wan-native/toggle.sh ]; then
+	. /usr/libexec/fwlive-wan-native/toggle.sh
+	native_wan_restore >/dev/null || logger -t fwlive "WAN log baseline restore failed during uninstall"
+else
+	restore_wan_log_baseline >/dev/null || logger -t fwlive "WAN log baseline restore failed during uninstall"
+fi
+# End feed WAN restore route
 exit 0
 endef
 
 -include ./legacy/prepare.mk
+-include ./current/prepare.mk
 
 include $(TOPDIR)/feeds/luci/luci.mk
 
