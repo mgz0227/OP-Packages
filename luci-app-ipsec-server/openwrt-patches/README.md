@@ -1,6 +1,22 @@
-# 构建配套的 strongswan-swanctl
+# 修复安装时的 procd 实例名报错
 
-部分 OpenWrt 版本在安装 `strongswan-swanctl` 依赖时会立即启动服务。旧启动脚本调用 `procd_open_instance` 时省略了参数，会在这些版本的 `ash` 下触发 `shift count out of range`。这里的补丁给上游脚本传入默认实例名 `instance1`，保留服务名、UCI 配置和 procd 监管。
+安装 `luci-app-ipsec-server` 时，APK 会先运行依赖包 `strongswan-swanctl` 的安装脚本。它调用 `procd_open_instance` 时省略了可选的实例名。部分版本的 `/lib/functions/procd.sh` 会对空参数列表执行 `shift`，导致 `shift count out of range`。此时 LuCI 插件的安装脚本还没有执行。
+
+## MeowWrt x86
+
+包含 [procd 修复补丁](https://github.com/mgz0227/OpenWrt_x86/blob/master/devices/common/patches/012-procd-optional-instance-name.patch) 的固件可直接安装原版软件包。
+
+已刷入旧固件的设备可将 [fix-procd.sh](fix-procd.sh) 上传到路由器的 `/tmp`，用 root 执行一次。脚本只替换 `_procd_open_instance` 中已知有问题的那一行，检查语法后原子替换 `/lib/functions/procd.sh`。已修复时会直接退出，遇到无法识别的实现会停止并报错。
+
+```sh
+sh /tmp/fix-procd.sh && apk add luci-app-ipsec-server
+```
+
+如果插件已经安装，只需执行 `sh /tmp/fix-procd.sh`。下一次启动服务就会读取修复后的函数。固件升级或重新安装 `procd` 会以新包中的文件为准。
+
+## 仅重编 strongswan-swanctl 的替代方案
+
+无法改动固件时，可用本目录的 `strongswan-swanctl-procd-instance.patch` 给启动脚本传入默认实例名 `instance1`。
 
 ### 在固件或 SDK 中构建
 
