@@ -5,8 +5,8 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cloudflared-next
-PKG_VERSION:=2026.12.0
-PKG_RELEASE:=9
+PKG_VERSION:=2026.12.1
+PKG_RELEASE:=10
 
 # Architecture mapping for pre-built binaries
 ifeq ($(ARCH),x86_64)
