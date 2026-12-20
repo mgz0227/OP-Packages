@@ -50,12 +50,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=wwand
-PKG_VERSION:=1.10.0_pre66
-PKG_RELEASE:=108
+PKG_VERSION:=1.10.0_pre67
+PKG_RELEASE:=109
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/ddimension/wwand.git
-PKG_SOURCE_VERSION:=b54f4a719dda12aefc23bcb137eaad3cbcc7e277
+PKG_SOURCE_VERSION:=c1e13cc00ad954e518de75742be1e247d39dcb34
 PKG_MIRROR_HASH:=skip
 
 PKG_LICENSE:=GPL-2.0-only
