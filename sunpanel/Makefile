@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=sunpanel
 PKG_VERSION:=2.0.2
-PKG_RELEASE:=7
+PKG_RELEASE:=8
 
 # v1.8.1 official release assets are per-arch (linux musl static binary)
 ifeq ($(ARCH),x86_64)
@@ -56,7 +56,7 @@ exit 0
 endef
 
 # The official tarball has one top-level dir, strip it so files land in PKG_BUILD_DIR
-#define Build/Prepare
+define Build/Prepare
 	mkdir -p $(PKG_BUILD_DIR)
 	$(TAR) --strip-components=1 -xzf $(DL_DIR)/$(PKG_SOURCE) -C $(PKG_BUILD_DIR)
 endef
