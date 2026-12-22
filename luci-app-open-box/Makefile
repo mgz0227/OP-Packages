@@ -1,8 +1,8 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-open-box
-PKG_VERSION:=0.1.523
-PKG_RELEASE:=62
+PKG_VERSION:=0.1.525
+PKG_RELEASE:=63
 
 PKG_MAINTAINER:=liandu2024
 PKG_LICENSE:=Proprietary GPL-3.0-or-later MIT
