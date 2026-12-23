@@ -148,6 +148,12 @@ ubus call luci.secbox report  # Generate latest NFT set statistics report
 
 ---
 
+## Acknowledgments
+
+SecBox (`luci-app-secbox` and `secboxd`) is inspired by and refactored from the OpenWrt **banIP** project ([openwrt/packages/net/banip](https://github.com/openwrt/packages/tree/master/net/banip)). Special thanks to **Dirk Brenken (dibdot)** and all banIP contributors for their pioneering design and open-source foundation.
+
+---
+
 ## Maintainer
 
 - **Maintainer**: permails <logo@permails.com>

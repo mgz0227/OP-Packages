@@ -199,7 +199,7 @@
 	border: 1px solid color-mix(in srgb, var(--primary-color-high, #3b82f6) 24%, var(--border-color-medium));
 	border-radius: 8px;
 	background: color-mix(in srgb, var(--primary-color-high, #3b82f6) 7%, var(--background-color-high));
-	font-weight: 400 !important;
+	font-weight: 600 !important;
 	text-shadow: none !important;
 	font-size: 13.5px;
 	color: var(--primary-color-low, var(--text-color-high));
@@ -277,8 +277,9 @@
 }
 
 .secbox-view .secbox-mono {
-	font-family: var(--font-mono, monospace);
-	font-size: 12px;
+	font-family: inherit;
+	font-variant-numeric: tabular-nums;
+	font-size: 13px;
 }
 
 .secbox-view .secbox-muted,
@@ -415,6 +416,19 @@
 	background: color-mix(in srgb, var(--error-color-high, #ef4444) 8%, var(--background-color-high));
 }
 
+.secbox-note-muted {
+	border-color: var(--border-color-low);
+	background: color-mix(in srgb, var(--background-color-low) 55%, var(--background-color-high));
+	color: var(--text-color-medium);
+}
+
+.secbox-health-banner {
+	justify-content: flex-start;
+	gap: 8px;
+	margin: 12px 0 0 0;
+	padding: 8px 14px;
+}
+
 .secbox-note-close {
 	background: transparent;
 	border: none;
@@ -549,12 +563,40 @@
 	vertical-align: middle;
 }
 
+.secbox-view .cbi-dynlist {
+	width: 360px;
+	max-width: 100%;
+}
+
 .secbox-view .cbi-dynlist > .item {
 	border-radius: 6px;
 	border: 1px solid var(--border-color-low);
 	background: color-mix(in srgb, var(--background-color-low) 45%, var(--background-color-high));
-	padding: 4px 10px;
+	padding: 6px 38px 6px 10px !important;
 	margin-bottom: 6px;
+	line-height: 1.4;
+	white-space: normal !important;
+	overflow-wrap: anywhere;
+}
+
+.secbox-view .cbi-dynlist > .add-item {
+	display: flex !important;
+	align-items: center;
+	gap: 6px;
+	width: 100% !important;
+	margin-top: 2px;
+}
+
+.secbox-view.secbox-settings-cards .secbox-settings-card-body .cbi-dynlist > .add-item > input.cbi-input-text {
+	flex: 1 1 auto !important;
+	width: auto !important;
+	max-width: none !important;
+	min-width: 0 !important;
+}
+
+.secbox-view.secbox-settings-cards .secbox-settings-card-body .cbi-dynlist > .add-item > .btn {
+	margin: 0 !important;
+	flex-shrink: 0;
 }
 
 .secbox-view .cbi-value:has(.secbox-note),
