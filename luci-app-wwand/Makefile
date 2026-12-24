@@ -17,12 +17,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-wwand
-PKG_VERSION:=1.10.0_pre16
-PKG_RELEASE:=62
+PKG_VERSION:=1.10.0_pre17
+PKG_RELEASE:=63
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/ddimension/luci-app-wwand.git
-PKG_SOURCE_VERSION:=40152de17f289731f14d011aae460cebb8fa2cb1
+PKG_SOURCE_VERSION:=4b182769bf8434d4a6f7c9ded06659f9389238ad
 PKG_MIRROR_HASH:=skip
 
 PKG_LICENSE:=GPL-2.0-only
