@@ -6,13 +6,14 @@
 'require uci';
 'require form';
 'require tools.widgets as widgets';
+'require view.secbox.common as secboxCommon';
 
 if (!document.getElementById('secbox-theme-css')) {
 	document.head.appendChild(E('link', {
 		'id': 'secbox-theme-css',
 		'rel': 'stylesheet',
 		'type': 'text/css',
-		'href': L.resource('view/secbox/custom.css') + '?v=26125'
+		'href': L.resource('view/secbox/custom.css') + '?v=26126'
 	}));
 }
 
@@ -36,12 +37,30 @@ return view.extend({
 	},
 
 	render: function (result) {
+		const banner = secboxCommon.createPageBanner('margin: 0 0 14px 0;');
 		if (!result[3] || result[3].length === 0) {
-			ui.addNotification(null, E('p', _('No SecBox config found!')), 'error');
-			return;
+			banner.flash('err', _('No SecBox config found!'));
+			return E('div', { 'class': 'cbi-map secbox-view' }, [
+				E('h2', { 'name': 'content' }, [_('SecBox Settings')]),
+				banner.el
+			]);
+		}
+		const isEnabled = uci.get('secbox', 'global', 'ban_enabled') === '1';
+		const isAllowOnly = uci.get('secbox', 'global', 'ban_allowlistonly') === '1';
+		const v4On = uci.get('secbox', 'global', 'ban_protov4') === '1';
+		const v6On = uci.get('secbox', 'global', 'ban_protov6') === '1';
+		if (!isEnabled) {
+			banner.setDefault('muted', _('SecBox protection is currently disabled. You can adjust settings below and enable protection in Overview or Basic Protection.'));
+		} else if (!v4On && !v6On && uci.get('secbox', 'global', 'ban_autodetect') !== '1') {
+			banner.setDefault('warn', _('Warning: both IPv4 and IPv6 protection are unchecked. Enable at least one protocol below and click Save & Apply.'));
+		} else {
+			banner.setDefault('ok', _('Configuration loaded (%s) — edit any option across tabs and click Save & Apply at the bottom to apply.').format(
+				isAllowOnly ? _('Allowlist-Only Mode') : _('Standard Block Mode')
+			));
 		}
 
 		let m, s, o;
+		let parseErr = '';
 		const mapDescr = _('Manage core protection rules, threat feeds, and advanced firewall parameters.');
 		m = new form.Map('secbox', _('SecBox Settings'), mapDescr);
 
@@ -118,10 +137,11 @@ return view.extend({
 		o = s.taboption('general', form.ListValue, 'ban_logcount', _('Brute-Force Threshold'),
 			_('Failed login attempts from the same IP before temporary auto-ban.'));
 		o.value('1', _('1 attempt (Strict)'));
-		o.value('3', _('3 attempts (Recommended)'));
+		o.value('3', _('3 attempts'));
 		o.value('5', _('5 attempts'));
+		o.value('8', _('8 attempts (Recommended)'));
 		o.value('10', _('10 attempts'));
-		o.default = '1';
+		o.default = '8';
 		o.create = true;
 		o.datatype = 'uinteger';
 		o.optional = true;
@@ -143,8 +163,10 @@ return view.extend({
 		o.value('1h', _('1 hour'));
 		o.value('6h', _('6 hours'));
 		o.value('1d', _('1 day'));
-		o.value('7d', _('7 days (Recommended)'));
-		o.default = '7d';
+		o.value('48h', _('48 hours (Recommended)'));
+		o.value('7d', _('7 days'));
+		o.value('365d', _('1 year'));
+		o.default = '48h';
 		o.create = true;
 		o.optional = true;
 		o.rmempty = true;
@@ -167,11 +189,11 @@ return view.extend({
 		let feeds = null;
 		if (result[0] && result[0].trim() !== '') {
 			try { feeds = JSON.parse(result[0]); }
-			catch (e) { ui.addNotification(null, E('p', _('Unable to parse the custom feed file!')), 'error'); }
+			catch (e) { parseErr = _('Unable to parse the custom feed file!'); }
 		}
 		if (!feeds && result[1] && result[1].trim() !== '') {
 			try { feeds = JSON.parse(result[1]); }
-			catch (e) { ui.addNotification(null, E('p', _('Unable to parse the default feed file!')), 'error'); }
+			catch (e) { parseErr = _('Unable to parse the default feed file!'); }
 		}
 
 		if (feeds && Object.keys(feeds).length) {
@@ -244,7 +266,7 @@ return view.extend({
 		o.value('21600', _('Every 6 hours'));
 		o.value('43200', _('Every 12 hours'));
 		o.value('86400', _('Every 24 hours'));
-		o.default = '0';
+		o.default = '21600';
 		o.optional = true;
 		o.rmempty = true;
 
@@ -571,6 +593,13 @@ return view.extend({
 
 		return m.render().then(function (node) {
 			node.classList.add('secbox-view', 'secbox-settings-cards');
+			const descr = node.querySelector('.cbi-map-descr');
+			if (descr && descr.parentNode) {
+				descr.parentNode.insertBefore(banner.el, descr.nextSibling);
+			} else {
+				node.insertBefore(banner.el, node.firstChild);
+			}
+			if (parseErr) banner.flash('err', parseErr);
 
 			node.querySelectorAll('.cbi-value-description img, .cbi-value-description svg, .cbi-tooltip-icon').forEach(function (ic) {
 				ic.remove();

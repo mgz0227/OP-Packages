@@ -1,9 +1,8 @@
 'use strict';
 'require dom';
 'require view';
-'require fs';
-'require ui';
 'require rpc';
+'require view.secbox.common as secboxCommon';
 
 if (!document.getElementById('secbox-theme-css')) {
 	document.head.appendChild(E('link', {
@@ -17,7 +16,6 @@ if (!document.getElementById('secbox-theme-css')) {
 const callListRules = rpc.declare({ object: 'luci.secbox', method: 'list_rules', params: ['list', 'kind', 'page', 'limit', 'search'], expect: {} });
 const callAddRule = rpc.declare({ object: 'luci.secbox', method: 'add_rule', params: ['list', 'value', 'comment'], expect: {} });
 const callDelRule = rpc.declare({ object: 'luci.secbox', method: 'del_rule', params: ['list', 'value'], expect: {} });
-const callRefreshDdns = rpc.declare({ object: 'luci.secbox', method: 'refresh_ddns', expect: {} });
 
 const ipv4Regex = /^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/;
 const cidrRegex = /^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)(\/([0-9]|[12][0-9]|3[0-2]))$/;
@@ -76,41 +74,98 @@ function ipWithGeoCell(value, geo) {
 return view.extend({
 	page: 1,
 	limit: 50,
+	autoPage: 1,
+	autoLimit: 30,
 	search: '',
 	ddnsData: { total: 0, items: [] },
 	data: { total: 0, items: [] },
+	autoData: { total: 0, auto_blocked: [], geo_enabled: false },
 
 	load: function () {
 		return Promise.all([
 			L.resolveDefault(callListRules('blocklist', 'domain', 1, 200, ''), { total: 0, items: [] }),
-			L.resolveDefault(callListRules('blocklist', 'static', 1, 50, ''), { total: 0, items: [] })
+			L.resolveDefault(callListRules('blocklist', 'static', 1, 50, ''), { total: 0, items: [] }),
+			L.resolveDefault(callListRules('blocklist', 'auto', 1, 30, ''), { total: 0, auto_blocked: [] })
 		]);
 	},
 
 	render: function (loaded) {
 		this.ddnsData = (loaded && loaded[0]) || { total: 0, items: [] };
 		this.data = (loaded && loaded[1]) || { total: 0, items: [] };
+		this.autoData = (loaded && loaded[2]) || { total: 0, auto_blocked: [] };
 		const self = this;
 		const mainContainer = E('div', { 'class': 'cbi-map secbox-view secbox-view-split' });
+		const banner = secboxCommon.createPageBanner('margin: 10px 0 0 0;');
 
-		function fetchAll(p) {
+		function updatePageBanner(statusInfo) {
+			const domCnt = self.ddnsData.total || 0;
+			const staticCnt = self.data.total || 0;
+			const autoCnt = self.autoData.total || 0;
+			const geoTag = (self.autoData.geo_enabled || self.data.geo_enabled) ? _('GeoIP tags enabled') : _('GeoIP tags disabled');
+			if (statusInfo && statusInfo.status === 'active') {
+				banner.setDefault('ok', _('Blocklist active: %d domain(s), %d static rule(s), %d auto-banned IP(s) in RAM (%s).').format(domCnt, staticCnt, autoCnt, geoTag));
+			} else if (statusInfo && statusInfo.status === 'disabled') {
+				banner.setDefault('muted', _('Service is stopped: %d domain(s) and %d static rule(s) saved; protection will enforce them after start.').format(domCnt, staticCnt));
+			} else {
+				banner.setDefault('info', _('Blocklist summary: %d domain(s), %d static rule(s), %d auto-banned IP(s) (%s).').format(domCnt, staticCnt, autoCnt, geoTag));
+			}
+		}
+		let lastStatusInfo = null;
+		L.resolveDefault(secboxCommon.callStatus(), null).then(function (st) {
+			lastStatusInfo = st;
+			updatePageBanner(st);
+		});
+		updatePageBanner(null);
+
+		function fetchAll(p, ap) {
 			self.page = p || 1;
+			if (ap !== undefined) self.autoPage = ap || 1;
 			return Promise.all([
 				callListRules('blocklist', 'domain', 1, 200, ''),
-				callListRules('blocklist', 'static', self.page, self.limit, self.search)
+				callListRules('blocklist', 'static', self.page, self.limit, self.search),
+				callListRules('blocklist', 'auto', self.autoPage, self.autoLimit, '')
 			]).then(function (res) {
 				self.ddnsData = res[0] || { total: 0, items: [] };
 				self.data = res[1] || { total: 0, items: [] };
+				self.autoData = res[2] || { total: 0, auto_blocked: [] };
+				updatePageBanner(lastStatusInfo);
 				renderContainer();
 			});
+		}
+
+		function fetchAuto(ap) {
+			self.autoPage = ap || 1;
+			return callListRules('blocklist', 'auto', self.autoPage, self.autoLimit, '').then(function (res) {
+				self.autoData = res || { total: 0, auto_blocked: [] };
+				updatePageBanner(lastStatusInfo);
+				renderContainer();
+			});
+		}
+
+		function scheduleAsyncResolveRefresh(domName, attempt) {
+			if (attempt > 4) return;
+			setTimeout(function () {
+				if (!document.body.contains(mainContainer)) return;
+				callListRules('blocklist', 'domain', 1, 200, '').then(function (res) {
+					if (!document.body.contains(mainContainer)) return;
+					self.ddnsData = res || { total: 0, items: [] };
+					renderContainer();
+					const found = (self.ddnsData.items || []).find(it => (it.value || '').toLowerCase() === domName.toLowerCase());
+					const hasIps = found && ((found.resolved?.v4?.length || 0) > 0 || (found.resolved?.v6?.length || 0) > 0);
+					if (found && !hasIps) {
+						scheduleAsyncResolveRefresh(domName, attempt + 1);
+					}
+				}).catch(() => {});
+			}, attempt === 1 ? 450 : 1000);
 		}
 
 		function renderHeaderSection() {
 			return E('div', { 'class': 'secbox-panel' }, [
 				E('h2', { 'name': 'content' }, [_('SecBox Blocklist')]),
-				E('div', { 'class': 'cbi-map-descr' }, [
+				E('div', { 'class': 'cbi-map-descr', 'style': 'margin-bottom: 0;' }, [
 					_('Manage blocked domains (incl. DDNS), IP addresses, subnets, and MAC addresses.')
-				])
+				]),
+				banner.el
 			]);
 		}
 
@@ -133,7 +188,7 @@ return view.extend({
 				const val = domInput.value.trim();
 				const cmt = cmtInput.value.trim();
 				if (!val || !domainRegex.test(val)) {
-					ui.addNotification(null, E('p', _('Please enter a valid domain name (e.g. ads.example.com).')), 'warning');
+					banner.flash('warn', _('Please enter a valid domain name (e.g. ads.example.com).'));
 					domInput.focus();
 					return;
 				}
@@ -141,10 +196,12 @@ return view.extend({
 					if (res && res.ok) {
 						domInput.value = '';
 						cmtInput.value = '';
-						ui.addNotification(null, E('p', _('Added domain "%s" to blocklist.').format(val)), 'info');
-						return callRefreshDdns().then(() => fetchAll(self.page));
+						banner.flash('ok', _('Added domain "%s" to blocklist.').format(val));
+						return fetchAll(self.page).then(function () {
+							if (res.pending) scheduleAsyncResolveRefresh(val, 1);
+						});
 					}
-					ui.addNotification(null, E('p', res?.error || _('Invalid format or duplicate entry.')), 'error');
+					banner.flash('err', res?.error || _('Invalid format or duplicate entry.'));
 				});
 			}
 
@@ -239,12 +296,12 @@ return view.extend({
 				const val = valInput.value.trim();
 				const cmt = commentInput.value.trim();
 				if (!val) {
-					ui.addNotification(null, E('p', _('Please specify a valid IP, CIDR, Domain or MAC address.')), 'warning');
+					banner.flash('warn', _('Please specify a valid IP, CIDR, Domain or MAC address.'));
 					valInput.focus();
 					return;
 				}
 				if (!isValidRule(val)) {
-					ui.addNotification(null, E('p', _('Format invalid: "%s" is not a valid IP, CIDR, MAC, MAC+IP, or domain.').format(val)), 'error');
+					banner.flash('err', _('Format invalid: "%s" is not a valid IP, CIDR, MAC, MAC+IP, or domain.').format(val));
 					valInput.focus();
 					return;
 				}
@@ -253,13 +310,15 @@ return view.extend({
 						valInput.value = '';
 						commentInput.value = '';
 						if (domainRegex.test(val)) {
-							ui.addNotification(null, E('p', _('Added domain "%s" to blocklist.').format(val)), 'info');
-							return callRefreshDdns().then(() => fetchAll(1));
+							banner.flash('ok', _('Added domain "%s" to blocklist.').format(val));
+							return fetchAll(1).then(function () {
+								if (res.pending) scheduleAsyncResolveRefresh(val, 1);
+							});
 						}
-						ui.addNotification(null, E('p', _('Added "%s" to blocklist and reloaded.').format(val)), 'info');
+						banner.flash('ok', _('Added "%s" to blocklist and reloaded.').format(val));
 						return fetchAll(1);
 					}
-					ui.addNotification(null, E('p', res?.error || _('Invalid format or duplicate entry.')), 'error');
+					banner.flash('err', res?.error || _('Invalid format or duplicate entry.'));
 				});
 			}
 
@@ -351,7 +410,7 @@ return view.extend({
 					E('div', { 'class': 'op-card-body', 'style': 'padding: 0; overflow: hidden;' }, [
 						E('table', { 'class': 'table cbi-section-table' }, rows),
 						totalPages > 1 ? E('div', { 'style': 'display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-top: 1px solid var(--border-color-low);' }, [
-							E('span', { 'class': 'secbox-muted', 'style': 'font-size: 12px;' }, ['Page ' + self.page + ' / ' + totalPages]),
+							E('span', { 'class': 'secbox-muted', 'style': 'font-size: 12px;' }, [_('Page %d / %d').format(self.page, totalPages)]),
 							E('div', { 'style': 'display: flex; gap: 6px;' }, [
 								E('button', {
 									'class': 'btn cbi-button cbi-button-neutral',
@@ -372,14 +431,17 @@ return view.extend({
 
 		function fmtRemaining(sec) {
 			if (sec < 0) return '-';
+			if (sec >= 259200) return Math.floor(sec / 86400) + 'd ' + Math.floor((sec % 86400) / 3600) + 'h';
 			if (sec >= 3600) return Math.floor(sec / 3600) + 'h ' + Math.floor((sec % 3600) / 60) + 'm';
 			if (sec >= 60) return Math.floor(sec / 60) + 'm ' + (sec % 60) + 's';
 			return sec + 's';
 		}
 
 		function renderAutoBlockedSection() {
-			const autoList = Array.isArray(self.data.auto_blocked) ? self.data.auto_blocked : [];
-			if (!autoList.length) return '';
+			const autoList = Array.isArray(self.autoData.auto_blocked) ? self.autoData.auto_blocked : [];
+			const autoTotal = self.autoData.total || autoList.length;
+			if (!autoTotal && !autoList.length) return '';
+			const totalAutoPages = Math.max(1, Math.ceil(autoTotal / self.autoLimit));
 			const rows = [
 				E('tr', { 'class': 'tr cbi-section-table-titles' }, [
 					E('th', { 'class': 'th cbi-section-table-cell', 'style': 'width: 45%; text-align: left !important;' }, [_('Address / Subnet / MAC')]),
@@ -398,8 +460,9 @@ return view.extend({
 							'class': 'btn cbi-button cbi-button-remove',
 							'click': function () {
 								return callDelRule('blocklist', item.value).then(() => {
-									ui.addNotification(null, E('p', _('Unblocked "%s" from RAM blocklist.').format(item.value)), 'info');
-									return fetchAll(self.page);
+									banner.flash('ok', _('Unblocked "%s" from RAM blocklist.').format(item.value));
+									const nextPage = (autoList.length <= 1 && self.autoPage > 1) ? self.autoPage - 1 : self.autoPage;
+									return fetchAuto(nextPage);
 								});
 							}
 						}, [_('Unblock')])
@@ -411,12 +474,27 @@ return view.extend({
 					E('div', { 'class': 'op-card-head-row' }, [
 						E('div', { 'style': 'display: flex; align-items: center; gap: 8px;' }, [
 							E('div', { 'class': 'op-card-header' }, [_('Auto-Blocked IPs (RAM)')]),
-							E('span', { 'class': 'secbox-pill secbox-pill-err' }, [String(autoList.length)])
+							E('span', { 'class': 'secbox-pill secbox-pill-err' }, [String(autoTotal)])
 						]),
 						E('span', { 'class': 'secbox-muted', 'style': 'font-size: 12px;' }, [_('Temporary brute-force bans')])
 					]),
 					E('div', { 'class': 'op-card-body', 'style': 'padding: 0; overflow: hidden;' }, [
-						E('table', { 'class': 'table cbi-section-table' }, rows)
+						E('table', { 'class': 'table cbi-section-table' }, rows),
+						totalAutoPages > 1 ? E('div', { 'style': 'display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-top: 1px solid var(--border-color-low);' }, [
+							E('span', { 'class': 'secbox-muted', 'style': 'font-size: 12px;' }, [_('Page %d / %d').format(self.autoPage, totalAutoPages)]),
+							E('div', { 'style': 'display: flex; gap: 6px;' }, [
+								E('button', {
+									'class': 'btn cbi-button cbi-button-neutral',
+									'disabled': self.autoPage <= 1 ? 'disabled' : null,
+									'click': () => fetchAuto(self.autoPage - 1)
+								}, [_('Previous')]),
+								E('button', {
+									'class': 'btn cbi-button cbi-button-neutral',
+									'disabled': self.autoPage >= totalAutoPages ? 'disabled' : null,
+									'click': () => fetchAuto(self.autoPage + 1)
+								}, [_('Next')])
+							])
+						]) : ''
 					])
 				])
 			]);
@@ -432,6 +510,9 @@ return view.extend({
 		}
 
 		renderContainer();
+		if (self.autoData.geo_pending || self.data.geo_pending || self.ddnsData.geo_pending) {
+			setTimeout(function () { fetchAll(self.page, self.autoPage); }, 1500);
+		}
 		return mainContainer;
 	},
 
