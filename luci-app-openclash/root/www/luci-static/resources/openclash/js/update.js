@@ -355,7 +355,7 @@
     }
 
     function toggleProxy(row) {
-        if (!ApiCredentialManager.isValid()) return;
+        if (!ApiCredentialManager.requireValid()) return;
         var val = row.dataset.value;
         if (!val) return;
         var newVal = (val === currentProxyAddr) ? '0' : val;
@@ -367,6 +367,19 @@
             } else {
                 showHint('<%:Failed to save%>');
             }
+        });
+    }
+
+    function applyInstalledVersions(st) {
+        document.getElementById('installed-plugin').textContent = (st.opcv && st.opcv != '0') ? st.opcv : '--';
+        document.getElementById('installed-core').textContent = (st.coremetacv && st.coremetacv != '0') ? st.coremetacv : '--';
+    }
+
+    function refreshInstalledVersions() {
+        if (!ApiCredentialManager.isValid()) return;
+        XHR.get('<%=url("admin", "services", "openclash", "update")%>', null, function(x, st) {
+            if (ApiCredentialManager.isAuthFailure(x, st)) return;
+            if (x && x.status == 200 && st) applyInstalledVersions(st);
         });
     }
 
@@ -401,8 +414,7 @@
                 if (st.smart_enable) smart_enable.value = st.smart_enable; else smart_enable.value = '0';
                 isOix = !!(st.oix_core);
                 pkgType = st.pkg_type || 'opkg';
-                document.getElementById('installed-plugin').textContent = (st.opcv && st.opcv != '0') ? st.opcv : '--';
-                document.getElementById('installed-core').textContent = (st.coremetacv && st.coremetacv != '0') ? st.coremetacv : '--';
+                applyInstalledVersions(st);
                 var cpuArchEl = document.getElementById('CPU_ARCH_VALUE');
                 if (cpuArchEl) {
                     cpuArchEl.textContent = (st.coremodel && st.coremodel != '') ? st.coremodel : '--';
@@ -1006,7 +1018,7 @@
     }
 
     function update(btn, type) {
-        if (!ApiCredentialManager.isValid()) return;
+        if (!ApiCredentialManager.requireValid()) return;
         var selectPopup = document.getElementById('selectPopup');
         var customOptionInput = document.getElementById('customOptionInput');
         var addCustomOption = document.getElementById('addCustomOption');
@@ -1027,6 +1039,7 @@
     }
 
     function handleVersionUpdate(verLink) {
+        if (!ApiCredentialManager.requireValid()) return;
         var row = verLink.closest ? verLink.closest('.addr-row') : null;
         var addrUrl = row ? row.dataset.value : '';
         var type = verLink.getAttribute('data-type');
@@ -1297,7 +1310,7 @@
     }
 
     function refreshAllData() {
-        if (!ApiCredentialManager.isValid()) return;
+        if (!ApiCredentialManager.requireValid()) return;
         var addrSnapshot = captureAddrView();
         showDefaultNote();
         infoCache = {};
@@ -1341,7 +1354,7 @@
     }
 
     function remove_all_core(btn) {
-        if (!ApiCredentialManager.isValid()) return false;
+        if (!ApiCredentialManager.requireValid()) return false;
         ocConfirm({
             title: '<%:Remove all core files%>',
             body: '<%:Are you sure want to remove all core files?%>',
@@ -1357,6 +1370,7 @@
             XHR.get('<%=url("admin", "services", "openclash", "remove_all_core")%>', null, function(x, data) {
                 ocSetBtnBusy(btn, false);
                 if (ApiCredentialManager.isAuthFailure(x, data)) return;
+                if (x && x.status == 200) refreshInstalledVersions();
                 showHint((x && x.status == 200) ? '<%:Remove succeeded!%>' : '<%:Remove failed!%>');
             });
         });
@@ -1364,6 +1378,7 @@
     }
 
     function backup_file(btn) {
+        if (!ApiCredentialManager.requireValid()) return false;
         var endpoint = document.getElementById('BACKUP_SELECT').value;
         var url = '<%=url("admin", "services", "openclash")%>/' + endpoint;
         ocSetBtnBusy(btn, true, '<%:Backing up...%>');
@@ -1392,7 +1407,7 @@
     }
 
     function restore_config(btn) {
-        if (!ApiCredentialManager.isValid()) return false;
+        if (!ApiCredentialManager.requireValid()) return false;
         ocConfirm({
             title: '<%:Restore default configuration%>',
             body: '<%:Are you sure want to restore the default config?%> <%:This cannot be undone%>',
@@ -1474,6 +1489,7 @@
             // log itself, and the default note would replace it five seconds later
             onFinish: function() {
                 logStream = null;
+                refreshInstalledVersions();
                 if (lastIssue) return;
                 resetHint();
             },
