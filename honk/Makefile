@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=honk
 PKG_VERSION:=2026.12.29~69b7d08
-PKG_RELEASE:=52
+PKG_RELEASE:=53
 
 HONK_SRC_URL:=https://github.com/daeuniverse/honk.git
 HONK_SRC_VERSION:=69b7d08842cbef3b7b543490fac3ed7d17663e41
@@ -27,7 +27,7 @@ define Package/honk
   URL:=https://github.com/daeuniverse/honk
   DEPENDS:=$(HONK_RUST_ARCH_DEPENDS) \
     +ca-bundle \
-    +kmod-sched-core +kmod-sched-bpf +kmod-veth +kmod-nft-queue \
+    +kmod-sched-core +kmod-sched-bpf +kmod-veth +kmod-tun +kmod-nft-queue \
     +v2ray-geoip +v2ray-geosite \
     +HONK_USE_VMLINUX_BTF:vmlinux-btf
 endef
