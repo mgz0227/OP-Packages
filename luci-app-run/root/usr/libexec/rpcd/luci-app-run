@@ -274,10 +274,13 @@ method_list() {
 	"precheck": {
 		"id": "String"
 	},
-	"check_update": {},
+	"check_update": {
+		"force": "Integer"
+	},
 	"run": {
 		"id": "String",
-		"args": "String"
+		"args": "String",
+		"sha256": "String"
 	},
 	"status": {},
 	"read_log": {
@@ -739,6 +742,7 @@ run_installer() {
     load_input
     get_string id
     get_string args
+    get_string sha256
     
     valid_id "$id" || { json_error "Invalid upload id"; return; }
     
@@ -747,6 +751,15 @@ run_installer() {
     [ -d "$dir" ] || { json_error "Unknown upload id"; return; }
     name="$(cat "$dir/name" 2>/dev/null)"
     file="$dir/$name"
+    
+    # SHA-256 校验(在线升级链路传入):不匹配直接拒绝,防镜像/传输被篡改
+    if [ -n "$sha256" ] && [ -f "$file" ]; then
+        _actual="$(sha256sum "$file" 2>/dev/null | awk '{print $1}')"
+        if [ "$_actual" != "$sha256" ]; then
+            json_error "ERR_CHECKSUM"
+            return
+        fi
+    fi
     
     read_state
     if [ -n "$PID" ] && ! is_running "$PID"; then
@@ -899,45 +912,90 @@ ver_gt() {
 }
 
 check_update() {
-    local cur latest="" note="" u_ipk="" u_apk="" tmp ok
-    local JSONURL="https://raw.githubusercontent.com/wukongdaily/luci-app-run/dev/update/luci-app-run.json"
+    load_input
+    get_int force
+    local cur latest="" note="" u_ipk="" u_apk="" tmp ok via="" src=""
+    local CACHE="$RUN_DIR/update-cache.json" STAMP="$RUN_DIR/update-cache.ts" FAILTS="$RUN_DIR/update-fail.ts"
+    # 大陆网络下 raw.githubusercontent 常不可达/限流: 直连 -> gh-proxy -> jsDelivr 依次回退
+    local PAGES="https://wukongdaily.github.io/luci-app-run/update.json"
+    local RAW="https://raw.githubusercontent.com/wukongdaily/luci-app-run/dev/update/luci-app-run.json"
+    local JSONURLS="$PAGES|$RAW|https://gh-proxy.com/$RAW|https://cdn.jsdelivr.net/gh/wukongdaily/luci-app-run@dev/update/luci-app-run.json"
     cur="$(awk -v p="luci-app-run" '/^P:/{cur=(substr($0,3)==p)} cur&&/^V:/{print substr($0,3);exit}' /lib/apk/db/installed 2>/dev/null)"
     [ -n "$cur" ] || cur="$(opkg list-installed 2>/dev/null | awk '$1=="luci-app-run"{print $3;exit}')"
 
-    tmp="$RUN_DIR/latest.json.$$"
     mkdir -p "$RUN_DIR" 2>/dev/null
-    ok=0
-    if command -v wget >/dev/null 2>&1; then
-        wget -q -T 8 -t 1 -O "$tmp" "$JSONURL" 2>/dev/null && ok=1
+    local nowts; nowts="$(date +%s)"
+    local cts; cts="$(cat "$STAMP" 2>/dev/null || echo 0)"
+    local fts; fts="$(cat "$FAILTS" 2>/dev/null || echo 0)"
+    local cache_fresh=0 have_cache=0
+    [ -s "$CACHE" ] && [ "$(head -c 1 "$CACHE")" = "{" ] && have_cache=1
+    [ "$have_cache" = 1 ] && [ $(( nowts - cts )) -lt 1800 ] && cache_fresh=1
+
+    src="cache"
+    if [ "${force:-0}" != "1" ] && [ "$cache_fresh" = 1 ]; then
+        :
+    elif [ $(( nowts - fts )) -lt 60 ] && [ "$have_cache" = 1 ]; then
+        # 失败退避期(60s)内:不重打网络,吃旧缓存
+        src="cache"
+    else
+        tmp="$RUN_DIR/latest.json.$$"
+        ok=0
+        IFS='|'
+        for JSONURL in $JSONURLS; do
+            unset IFS
+            if command -v wget >/dev/null 2>&1; then
+                wget -q -T 5 -O "$tmp" "$JSONURL" 2>/dev/null && [ -s "$tmp" ] && [ "$(head -c 1 "$tmp")" = "{" ] && { via="$JSONURL"; ok=1; break; }
+            fi
+            if command -v curl >/dev/null 2>&1; then
+                curl -sS -m 5 -o "$tmp" "$JSONURL" 2>/dev/null && [ -s "$tmp" ] && [ "$(head -c 1 "$tmp")" = "{" ] && { via="$JSONURL"; ok=1; break; }
+            fi
+            if command -v uclient-fetch >/dev/null 2>&1; then
+                uclient-fetch -q -T 5 -O "$tmp" "$JSONURL" >/dev/null 2>&1 && [ -s "$tmp" ] && [ "$(head -c 1 "$tmp")" = "{" ] && { via="$JSONURL"; ok=1; break; }
+            fi
+            IFS='|'
+        done
+        IFS=$' \n\t'
+        if [ "$ok" = 1 ]; then
+            cp "$tmp" "$CACHE" 2>/dev/null
+            printf '%s' "$nowts" > "$STAMP"
+            rm -f "$FAILTS"
+            src="$via"
+        else
+            rm -f "$tmp"
+            printf '%s' "$nowts" > "$FAILTS"
+            [ "$have_cache" = 1 ] && src="stale" || src=""
+        fi
     fi
-    if [ "$ok" = 0 ] && command -v curl >/dev/null 2>&1; then
-        curl -sS -m 8 -o "$tmp" "$JSONURL" 2>/dev/null && ok=1
-    fi
-    if [ "$ok" = 0 ] && command -v uclient-fetch >/dev/null 2>&1; then
-        uclient-fetch -q -T 8 -O "$tmp" "$JSONURL" >/dev/null 2>&1 && ok=1
-    fi
+    [ -n "$tmp" ] && rm -f "$tmp"
 
     # 注意:jshn 读写共用全局状态,必须"先提取变量、后 json_init 构建响应"
-    if [ "$ok" = 1 ] && [ -s "$tmp" ]; then
-        json_load "$(cat "$tmp" 2>/dev/null)" >/dev/null 2>&1
+    # 新鲜拉取成功时已 cp 到 CACHE,cache/stale/新鲜 三种来源统一从 CACHE 解析
+    local SRCFILE=""
+    [ -n "$src" ] && SRCFILE="$CACHE"
+    if [ -n "$SRCFILE" ] && [ -s "$SRCFILE" ]; then
+        json_load "$(cat "$SRCFILE" 2>/dev/null)" >/dev/null 2>&1
         json_get_var latest version
         json_get_var note note
         # 包不分架构(all),release 资产两个 URL 全平台通用
         json_get_var u_ipk ipk
         json_get_var u_apk apk
+        json_get_var s_ipk sha256_ipk
+        json_get_var s_apk sha256_apk
     fi
-    rm -f "$tmp"
 
     json_init
     json_add_int code 0
     json_add_string current "$cur"
     json_add_int has_update 0
+    [ -n "$src" ] && json_add_string via "$src"
     if [ -n "$latest" ] && [ -n "$cur" ] && ver_gt "$latest" "$cur"; then
             json_add_int has_update 1
             json_add_string latest "$latest"
             json_add_string note "$note"
             json_add_string url_ipk "$u_ipk"
             json_add_string url_apk "$u_apk"
+            [ -n "$s_ipk" ] && json_add_string sha256_ipk "$s_ipk"
+            [ -n "$s_apk" ] && json_add_string sha256_apk "$s_apk"
     fi
     json_dump
 }
