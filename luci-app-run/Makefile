@@ -3,10 +3,10 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=luci-app-run
 # 日期制版本号：构建即发布，用户凭日期即可判断新旧
 PKG_VERSION:=$(shell date -u +%Y.%m.%d)
-PKG_RELEASE:=11
+PKG_RELEASE:=12
 
 LUCI_TITLE:=LuCI support for running installers and packages
-LUCI_DESCRIPTION:=Upload and execute .run, .sh, .ipk and .apk files from LuCI.
+LUCI_DESCRIPTION:=Drag-and-drop installer for LuCI: runs .run/.sh scripts, installs .ipk/.apk packages and .zip/.tar.gz bundles, with web download, format pre-check, online self-update and colorful live logs.
 LUCI_DEPENDS:=+luci-base +rpcd +libubox
 LUCI_PKGARCH:=all
 
